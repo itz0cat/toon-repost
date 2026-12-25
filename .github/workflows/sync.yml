@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          pip install -q instagrapi
+          pip install -q instagrapi requests
           if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           fi
@@ -43,8 +43,10 @@ jobs:
       - name: run
         if: ${{ github.event_name == 'schedule' || inputs.mode == 'run' }}
         env:
+          EVENT_NAME: ${{ github.event_name }}
           IG_USERNAME: ${{ secrets.IG_USERNAME }}
           IG_SESSION_JSON: ${{ secrets.IG_SESSION_JSON }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: python3 .github/.r.py
       - name: save
         if: ${{ (github.event_name == 'schedule' || inputs.mode == 'run') && success() }}
