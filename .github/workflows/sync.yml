@@ -1,0 +1,54 @@
+name: sync
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        required: true
+        default: "run"
+        type: choice
+        options:
+          - run
+          - test
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install -q instagrapi
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          fi
+      - name: test
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'test' }}
+        env:
+          IG_USERNAME: ${{ secrets.IG_USERNAME }}
+          IG_SESSION_JSON: ${{ secrets.IG_SESSION_JSON }}
+        run: python3 .github/.r.py --dry
+      - name: run
+        if: ${{ github.event_name == 'schedule' || inputs.mode == 'run' }}
+        env:
+          IG_USERNAME: ${{ secrets.IG_USERNAME }}
+          IG_SESSION_JSON: ${{ secrets.IG_SESSION_JSON }}
+        run: python3 .github/.r.py
+      - name: save
+        if: ${{ (github.event_name == 'schedule' || inputs.mode == 'run') && success() }}
+        run: |
+          if [ -f .state ] && [ -n "$(git status --porcelain .state)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add .state
+            git commit -m "sync"
+            git push
+          fi
