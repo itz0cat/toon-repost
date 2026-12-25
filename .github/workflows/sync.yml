@@ -2,8 +2,8 @@ name: sync
 
 on:
   schedule:
-    - cron: "0 3 * * *"
-    - cron: "30 13 * * *"
+    - cron: "53 2 * * *"
+    - cron: "23 13 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -33,7 +33,7 @@ jobs:
           fi
       - name: delay
         if: ${{ github.event_name == 'schedule' }}
-        run: sleep $((RANDOM % 1500))
+        run: sleep $((RANDOM % 1200))
       - name: test
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'test' }}
         env:
