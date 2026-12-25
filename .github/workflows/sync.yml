@@ -1,9 +1,6 @@
 name: sync
 
 on:
-  schedule:
-    - cron: "53 2 * * *"
-    - cron: "23 13 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -12,6 +9,7 @@ on:
         type: choice
         options:
           - run
+          - cron
           - test
 
 permissions:
@@ -32,24 +30,24 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           fi
       - name: delay
-        if: ${{ github.event_name == 'schedule' }}
+        if: ${{ inputs.mode == 'cron' }}
         run: sleep $((RANDOM % 1200))
       - name: test
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'test' }}
+        if: ${{ inputs.mode == 'test' }}
         env:
           IG_USERNAME: ${{ secrets.IG_USERNAME }}
           IG_SESSION_JSON: ${{ secrets.IG_SESSION_JSON }}
         run: python3 .github/.r.py --dry
       - name: run
-        if: ${{ github.event_name == 'schedule' || inputs.mode == 'run' }}
+        if: ${{ inputs.mode == 'run' || inputs.mode == 'cron' }}
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          EVENT_NAME: ${{ inputs.mode == 'cron' && 'schedule' || github.event_name }}
           IG_USERNAME: ${{ secrets.IG_USERNAME }}
           IG_SESSION_JSON: ${{ secrets.IG_SESSION_JSON }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         run: python3 .github/.r.py
       - name: save
-        if: ${{ (github.event_name == 'schedule' || inputs.mode == 'run') && success() }}
+        if: ${{ (inputs.mode == 'run' || inputs.mode == 'cron') && success() }}
         run: |
           if [ -f .state ] && [ -n "$(git status --porcelain .state)" ]; then
             git config user.name "github-actions[bot]"
