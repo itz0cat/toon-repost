@@ -2,7 +2,8 @@ name: sync
 
 on:
   schedule:
-    - cron: "0 */12 * * *"
+    - cron: "0 3 * * *"
+    - cron: "30 13 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -19,7 +20,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,6 +31,9 @@ jobs:
           if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           fi
+      - name: delay
+        if: ${{ github.event_name == 'schedule' }}
+        run: sleep $((RANDOM % 1500))
       - name: test
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'test' }}
         env:
