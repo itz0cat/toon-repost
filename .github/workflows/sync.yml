@@ -45,6 +45,8 @@ jobs:
           IG_USERNAME: ${{ secrets.IG_USERNAME }}
           IG_SESSION_JSON: ${{ secrets.IG_SESSION_JSON }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: python3 .github/.r.py
       - name: save
         if: ${{ (inputs.mode == 'run' || inputs.mode == 'cron') && success() }}
