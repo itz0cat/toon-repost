@@ -6,11 +6,12 @@ from instagrapi import Client
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".state"
 FONT = Path(__file__).resolve().parent / ".f.ttf"
+BG = Path(__file__).resolve().parent / ".bg.jpg"
 
 GRADES = {
-    "vivid": "eq=contrast=1.10:saturation=1.28:brightness=0.02,unsharp=3:3:0.6:3:3:0.0",
-    "boosted": "eq=contrast=1.12:saturation=1.22:brightness=0.02:gamma=0.97,colorbalance=rs=0.03:gs=0.01:bs=-0.02,unsharp=3:3:0.5:3:3:0.0",
-    "ocean": "eq=contrast=1.09:saturation=1.20:brightness=0.01,colorbalance=rs=-0.04:gs=0.02:bs=0.07:rm=-0.02:bm=0.04,unsharp=3:3:0.5:3:3:0.0",
+    "vivid": "eq=contrast=1.22:saturation=1.48:brightness=0.03:gamma=0.95,unsharp=5:5:0.9:3:3:0.0",
+    "boosted": "eq=contrast=1.26:saturation=1.40:brightness=0.03:gamma=0.93,colorbalance=rs=0.06:gs=0.01:bs=-0.04:rh=0.03:bh=-0.03,unsharp=5:5:0.8:3:3:0.0",
+    "ocean": "eq=contrast=1.20:saturation=1.38:brightness=0.02:gamma=0.96,colorbalance=rs=-0.08:gs=0.04:bs=0.12:rm=-0.04:bm=0.07,unsharp=5:5:0.8:3:3:0.0",
 }
 
 
@@ -138,35 +139,48 @@ def _proc(src: Path, dst: Path, user: str, do_flip: bool, grade_name: str, w: in
     speed = 1.04
     cw = max(2, int(w * 0.96) // 2 * 2)
     ch = max(2, int(h * 0.96) // 2 * 2)
+    fw = max(2, int(w * 0.82) // 2 * 2)
+    fh = max(2, int(h * 0.82) // 2 * 2)
     fopt = f"fontfile='{_esc(str(FONT))}':" if FONT.is_file() else ""
-    vf_parts = []
+
+    fg_parts = []
     if do_flip:
-        vf_parts.append("hflip")
-    vf_parts.append(f"crop={cw}:{ch},scale={w}:{h}:flags=lanczos")
-    vf_parts.append(GRADES[grade_name])
-    vf_parts.append("noise=alls=2:allf=t")
-    vf_parts.append(f"setpts=PTS/{speed}")
-    vf_parts.append(
+        fg_parts.append("hflip")
+    fg_parts.append(f"crop={cw}:{ch},scale={fw}:{fh}:flags=lanczos")
+    fg_parts.append(GRADES[grade_name])
+    fg_parts.append("noise=alls=4:allf=t")
+    fg_parts.append("pad=iw+8:ih+8:4:4:color=black@0.55")
+    fg_parts.append(f"setpts=PTS/{speed}")
+    wm = (
         f"drawtext={fopt}text='{_esc('@' + user)}':"
-        "x=28:y=round(h*0.06):fontsize=round(h/46):"
-        "fontcolor=white@0.65:shadowcolor=black@0.65:shadowx=2:shadowy=2"
+        "x=28:y=round(h*0.04):fontsize=round(h/46):"
+        "fontcolor=white@0.75:shadowcolor=black@0.70:shadowx=2:shadowy=2"
     )
-    vf = ",".join(vf_parts)
 
     cmd = ["ffmpeg", "-y"]
     if dur > 5.0:
         cmd.extend(["-ss", "0.4", "-t", f"{dur - 0.8:.2f}"])
-    cmd.extend([
-        "-i", str(src),
-        "-map", "0:v:0", "-map", "0:a?",
-        "-vf", vf,
-    ])
+    cmd.extend(["-i", str(src)])
+
+    if BG.is_file():
+        cmd.extend(["-loop", "1", "-i", str(BG)])
+        fc = (
+            f"[0:v]{','.join(fg_parts)}[fg];"
+            f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[bg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,{wm},setsar=1,format=yuv420p[outv]"
+        )
+        cmd.extend(["-filter_complex", fc, "-map", "[outv]", "-map", "0:a?"])
+    else:
+        fg_parts.append(wm)
+        cmd.extend(["-map", "0:v:0", "-map", "0:a?", "-vf", ",".join(fg_parts)])
+
     if has_a:
         cmd.extend(["-af", f"atempo={speed},highpass=f=60,aresample=48000,volume=1.02"])
     cmd.extend([
         "-map_metadata", "-1",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(dst),
+        "-c:v", "libx264", "-preset", "fast", "-crf", "28",
+        "-maxrate", "1600k", "-bufsize", "3200k", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(dst),
     ])
     r = subprocess.run(cmd, capture_output=True)
     if r.returncode != 0 or not dst.is_file():
